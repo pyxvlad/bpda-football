@@ -81,104 +81,117 @@ where
     To: TxTo<Env>,
     Gas: TxGas<Env>,
 {
-    pub fn add_subscription_plan<
-        Arg0: ProxyArg<ManagedBuffer<Env::Api>>,
+    pub fn create_football_slot<
+        Arg0: ProxyArg<u64>,
         Arg1: ProxyArg<u64>,
-        Arg2: ProxyArg<BigUint<Env::Api>>,
     >(
         self,
-        title: Arg0,
-        duration_days: Arg1,
-        price: Arg2,
-    ) -> TxTypedCall<Env, From, To, NotPayable, Gas, u32> {
-        self.wrapped_tx
-            .payment(NotPayable)
-            .raw_call("addSubscriptionPlan")
-            .argument(&title)
-            .argument(&duration_days)
-            .argument(&price)
-            .original_result()
-    }
-
-    pub fn upgrade_subscription<
-        Arg0: ProxyArg<u32>,
-    >(
-        self,
-        new_plan_id: Arg0,
+        starts_at: Arg0,
+        ends_at: Arg1,
     ) -> TxTypedCall<Env, From, To, (), Gas, ()> {
         self.wrapped_tx
-            .raw_call("upgradeSubscription")
-            .argument(&new_plan_id)
+            .raw_call("createFootballSlot")
+            .argument(&starts_at)
+            .argument(&ends_at)
             .original_result()
     }
 
-    pub fn add_new_subscription<
-        Arg0: ProxyArg<u32>,
-    >(
-        self,
-        plan_id: Arg0,
-    ) -> TxTypedCall<Env, From, To, (), Gas, ()> {
-        self.wrapped_tx
-            .raw_call("addNewSubscription")
-            .argument(&plan_id)
-            .original_result()
-    }
-
-    pub fn get_plan<
-        Arg0: ProxyArg<u32>,
-    >(
-        self,
-        plan_id: Arg0,
-    ) -> TxTypedCall<Env, From, To, NotPayable, Gas, OptionalValue<SubscriptionPlan<Env::Api>>> {
-        self.wrapped_tx
-            .payment(NotPayable)
-            .raw_call("getPlan")
-            .argument(&plan_id)
-            .original_result()
-    }
-
-    pub fn get_subscription<
+    pub fn participate_to_football_slot<
         Arg0: ProxyArg<ManagedAddress<Env::Api>>,
     >(
         self,
         user: Arg0,
-    ) -> TxTypedCall<Env, From, To, NotPayable, Gas, OptionalValue<Subscription<Env::Api>>> {
+    ) -> TxTypedCall<Env, From, To, (), Gas, ()> {
         self.wrapped_tx
-            .payment(NotPayable)
-            .raw_call("getSubscription")
+            .raw_call("participateToFootballSlot")
             .argument(&user)
             .original_result()
     }
 
-    pub fn get_all_plan_ids(
+    pub fn cancel_football_slot(
         self,
-    ) -> TxTypedCall<Env, From, To, NotPayable, Gas, MultiValueEncoded<Env::Api, u32>> {
+    ) -> TxTypedCall<Env, From, To, NotPayable, Gas, ()> {
         self.wrapped_tx
             .payment(NotPayable)
-            .raw_call("getAllPlanIds")
+            .raw_call("cancelFootballSlot")
+            .original_result()
+    }
+
+    pub fn set_football_field_manager<
+        Arg0: ProxyArg<ManagedAddress<Env::Api>>,
+    >(
+        self,
+        address: Arg0,
+    ) -> TxTypedCall<Env, From, To, NotPayable, Gas, ()> {
+        self.wrapped_tx
+            .payment(NotPayable)
+            .raw_call("setFootballFieldManager")
+            .argument(&address)
+            .original_result()
+    }
+
+    pub fn pay_court<
+        Arg0: ProxyArg<ManagedAddress<Env::Api>>,
+    >(
+        self,
+        address: Arg0,
+    ) -> TxTypedCall<Env, From, To, NotPayable, Gas, ()> {
+        self.wrapped_tx
+            .payment(NotPayable)
+            .raw_call("payCourt")
+            .argument(&address)
+            .original_result()
+    }
+
+    pub fn set_football_field_court_cost<
+        Arg0: ProxyArg<u64>,
+    >(
+        self,
+        deposit_per_hour: Arg0,
+    ) -> TxTypedCall<Env, From, To, NotPayable, Gas, ()> {
+        self.wrapped_tx
+            .payment(NotPayable)
+            .raw_call("setFootballFieldCourtCost")
+            .argument(&deposit_per_hour)
+            .original_result()
+    }
+
+    pub fn confirm_slot<
+        Arg0: ProxyArg<ManagedAddress<Env::Api>>,
+    >(
+        self,
+        address: Arg0,
+    ) -> TxTypedCall<Env, From, To, NotPayable, Gas, ()> {
+        self.wrapped_tx
+            .payment(NotPayable)
+            .raw_call("confirmSlot")
+            .argument(&address)
+            .original_result()
+    }
+
+    pub fn get_slot_status<
+        Arg0: ProxyArg<ManagedAddress<Env::Api>>,
+    >(
+        self,
+        address: Arg0,
+    ) -> TxTypedCall<Env, From, To, NotPayable, Gas, OptionalValue<Reservation<Env::Api>>> {
+        self.wrapped_tx
+            .payment(NotPayable)
+            .raw_call("getSlotStatus")
+            .argument(&address)
             .original_result()
     }
 }
 
 #[type_abi]
 #[derive(TopEncode, TopDecode, NestedEncode, NestedDecode, Clone, Debug)]
-pub struct SubscriptionPlan<Api>
+pub struct Reservation<Api>
 where
     Api: ManagedTypeApi,
 {
-    pub title: ManagedBuffer<Api>,
-    pub price: BigUint<Api>,
-    pub duration_days: u64,
-}
-
-#[type_abi]
-#[derive(TopEncode, TopDecode, NestedEncode, NestedDecode, Clone, Debug)]
-pub struct Subscription<Api>
-where
-    Api: ManagedTypeApi,
-{
-    pub plan_id: u32,
-    pub started_at: u64,
-    pub expires_at: u64,
+    pub starts_at: u64,
+    pub ends_at: u64,
     pub paid_amount: BigUint<Api>,
+    pub participants: ArrayVec<ManagedAddress<Api>, 8usize>,
+    pub confirmed: bool,
 }

@@ -10,6 +10,7 @@ use std::{
     path::Path,
 };
 use subscription::subscription_proxy::SubscriptionContractProxy;
+use multiversx_sc_snippets::test_wallets;
 
 const STATE_FILE: &str = "state.toml";
 const CONTRACT_ABI_PATH: &str = "mxsc:../output/subscription.mxsc.json";
@@ -23,14 +24,18 @@ pub async fn subscription_cli() {
     let config = Config::new_config();
     let mut interact = ContractInteract::new(config).await;
     match cmd.as_str() {
-        "deploy" => interact.deploy().await,
+        "deploy" => { let _ = interact.deploy().await; },
         "upgrade" => interact.upgrade().await,
-        "addSubscriptionPlan" => interact.add_subscription_plan().await,
-        "upgradeSubscription" => interact.upgrade_subscription().await,
-        "addNewSubscription" => interact.add_new_subscription().await,
-        "getPlan" => interact.get_plan().await,
-        "getSubscription" => interact.get_subscription().await,
-        "getAllPlanIds" => interact.get_all_plan_ids().await,
+        "create_football_slot" => {
+            let _ = interact.create_football_slot(10,12, 8).await;
+        }
+        "participate_to_football_slot" => interact.participate_to_football_slot(8, interact.wallet_address.clone()).await,
+        "cancel_football_slot" => interact.cancel_football_slot().await,
+        "set_football_field_manager" => interact.set_football_field_manager(test_wallets::bob().to_address()).await,
+        "pay_court" => interact.pay_court(interact.wallet_address.clone()).await,
+        "set_football_field_court_cost" => interact.set_football_field_court_cost(8).await,
+        "confirm_slot" => interact.confirm_slot(interact.wallet_address.clone()).await,
+        "get_slot_status" => interact.get_slot_status(interact.wallet_address.clone()).await,
         _ => panic!("unknown command: {}", &cmd),
     }
 }
@@ -83,6 +88,13 @@ pub struct ContractInteract {
 }
 
 impl ContractInteract {
+    pub async fn set_wallet_address(&mut self, wallet: Wallet) {
+        self.wallet_address = wallet.to_address().into();
+        self.interactor.register_wallet(wallet).await;
+    }
+}
+
+impl ContractInteract {
     pub async fn new(config: Config) -> Self {
         let mut interactor = Interactor::new(config.gateway_uri())
             .await
@@ -106,7 +118,7 @@ impl ContractInteract {
         }
     }
 
-    pub async fn deploy(&mut self) {
+    pub async fn deploy(&mut self) -> Bech32Address {
         let new_address = self
             .interactor
             .tx()
@@ -120,7 +132,8 @@ impl ContractInteract {
             .await;
         let new_address_bech32 = new_address.to_bech32_default();
         println!("new address: {new_address_bech32}");
-        self.state.set_address(new_address_bech32);
+        self.state.set_address(new_address_bech32.clone());
+        new_address_bech32
     }
 
     pub async fn upgrade(&mut self) {
@@ -141,10 +154,13 @@ impl ContractInteract {
         println!("Result: {response:?}");
     }
 
-    pub async fn add_subscription_plan(&mut self) {
-        let title = ManagedBuffer::new_from_bytes(&b""[..]);
-        let duration_days = 0u64;
-        let price = BigUint::<StaticApi>::from(0u128);
+    pub async fn create_football_slot(
+        &mut self,
+        starts_at: u64,
+        ends_at: u64,
+        egld_amount: u128,
+    ) {
+        let egld_amount = BigUint::<StaticApi>::from(egld_amount);
 
         let response = self
             .interactor
@@ -153,27 +169,7 @@ impl ContractInteract {
             .to(self.state.current_address())
             .gas(30_000_000u64)
             .typed(SubscriptionContractProxy)
-            .add_subscription_plan(title, duration_days, price)
-            .returns(ReturnsResultUnmanaged)
-            .run()
-            .await;
-
-        println!("Result: {response:?}");
-    }
-
-    pub async fn upgrade_subscription(&mut self) {
-        let egld_amount = BigUint::<StaticApi>::from(0u128);
-
-        let new_plan_id = 0u32;
-
-        let response = self
-            .interactor
-            .tx()
-            .from(&self.wallet_address)
-            .to(self.state.current_address())
-            .gas(30_000_000u64)
-            .typed(SubscriptionContractProxy)
-            .upgrade_subscription(new_plan_id)
+            .create_football_slot(starts_at, ends_at)
             .egld(egld_amount)
             .returns(ReturnsResultUnmanaged)
             .run()
@@ -182,10 +178,8 @@ impl ContractInteract {
         println!("Result: {response:?}");
     }
 
-    pub async fn add_new_subscription(&mut self) {
-        let egld_amount = BigUint::<StaticApi>::from(0u128);
-
-        let plan_id = 0u32;
+    pub async fn participate_to_football_slot(&mut self, egld_amount: u128, user: Address) {
+        let egld_amount = BigUint::<StaticApi>::from(egld_amount);
 
         let response = self
             .interactor
@@ -194,7 +188,7 @@ impl ContractInteract {
             .to(self.state.current_address())
             .gas(30_000_000u64)
             .typed(SubscriptionContractProxy)
-            .add_new_subscription(plan_id)
+            .participate_to_football_slot(user)
             .egld(egld_amount)
             .returns(ReturnsResultUnmanaged)
             .run()
@@ -203,45 +197,93 @@ impl ContractInteract {
         println!("Result: {response:?}");
     }
 
-    pub async fn get_plan(&mut self) {
-        let plan_id = 0u32;
-
-        let result_value = self
+    pub async fn cancel_football_slot(&mut self) {
+        let response = self
             .interactor
-            .query()
+            .tx()
+            .from(&self.wallet_address)
             .to(self.state.current_address())
+            .gas(30_000_000u64)
             .typed(SubscriptionContractProxy)
-            .get_plan(plan_id)
+            .cancel_football_slot()
             .returns(ReturnsResultUnmanaged)
             .run()
             .await;
 
-        println!("Result: {result_value:?}");
+        println!("Result: {response:?}");
     }
 
-    pub async fn get_subscription(&mut self) {
-        let user = ManagedAddress::<StaticApi>::zero();
+    pub async fn set_football_field_manager(&mut self, address: Address) {
+        let response = self
+        .interactor
+        .tx()
+        .from(&self.wallet_address)
+        .to(self.state.current_address())
+        .gas(30_000_000u64)
+        .typed(SubscriptionContractProxy)
+        .set_football_field_manager(address)
+        .returns(ReturnsResultUnmanaged)
+        .run()
+        .await;
 
+        println!("Result: {response:?}");
+    }
+
+    pub async fn pay_court(&mut self, address: Address) {
+        let response = self
+        .interactor
+        .tx()
+        .from(&self.wallet_address)
+        .to(self.state.current_address())
+        .gas(30_000_000u64)
+        .typed(SubscriptionContractProxy)
+        .pay_court(address)
+        .returns(ReturnsResultUnmanaged)
+        .run()
+        .await;
+
+        println!("Result: {response:?}");
+    }
+
+    pub async fn set_football_field_court_cost(&mut self, deposit_per_hour: u64) {
+        let response = self
+        .interactor
+        .tx()
+        .from(&self.wallet_address)
+        .to(self.state.current_address())
+        .gas(30_000_000u64)
+        .typed(SubscriptionContractProxy)
+        .set_football_field_court_cost(deposit_per_hour)
+        .returns(ReturnsResultUnmanaged)
+        .run()
+        .await;
+
+        println!("Result: {response:?}");
+    }
+
+    pub async fn confirm_slot(&mut self, address: Address) {
+        let response = self
+        .interactor
+        .tx()
+        .from(&self.wallet_address)
+        .to(self.state.current_address())
+        .gas(30_000_000u64)
+        .typed(SubscriptionContractProxy)
+        .confirm_slot(address)
+        .returns(ReturnsResultUnmanaged)
+        .run()
+        .await;
+
+        println!("Result: {response:?}");
+    }
+
+    pub async fn get_slot_status(&mut self, address: Address) {
         let result_value = self
             .interactor
             .query()
             .to(self.state.current_address())
             .typed(SubscriptionContractProxy)
-            .get_subscription(user)
-            .returns(ReturnsResultUnmanaged)
-            .run()
-            .await;
-
-        println!("Result: {result_value:?}");
-    }
-
-    pub async fn get_all_plan_ids(&mut self) {
-        let result_value = self
-            .interactor
-            .query()
-            .to(self.state.current_address())
-            .typed(SubscriptionContractProxy)
-            .get_all_plan_ids()
+            .get_slot_status(address)
             .returns(ReturnsResultUnmanaged)
             .run()
             .await;
